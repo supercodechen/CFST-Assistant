@@ -1,0 +1,44 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: engine/go.mod
+          cache: false
+      - name: Engine tests and vet
+        shell: powershell
+        working-directory: engine
+        run: |
+          go test -v ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Engine tests failed' }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go vet failed' }
+      - name: Build GUI and Go engine
+        shell: powershell
+        run: .\src\build.ps1
+      - name: Core application self-tests
+        shell: powershell
+        run: .\tests\smoke.ps1
+      - name: Package portable application
+        shell: powershell
+        run: .\package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CFST-Assistant-win-x64
+          path: |
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
